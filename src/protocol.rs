@@ -11,6 +11,19 @@ pub enum Request {
     Shutdown,
 }
 
+impl Request {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Request::Get { .. } => "get",
+            Request::Set { .. } => "set",
+            Request::Ping => "ping",
+            Request::ClearCache => "clear-cache",
+            Request::GetStats => "get-stats",
+            Request::Shutdown => "shutdown",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Response {
     Hit { value: String },

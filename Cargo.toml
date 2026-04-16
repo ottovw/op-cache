@@ -5,6 +5,10 @@ edition = "2021"
 description = "A fast caching proxy for 1Password CLI op read commands"
 license = "MIT"
 
+[features]
+default = []
+unsafe-debug-secrets = []
+
 [dependencies]
 # Single-threaded runtime (rt, not rt-multi-thread) for fast CLI startup
 tokio = { version = "1", features = ["rt", "net", "io-util", "sync", "macros", "process", "signal", "time"] }

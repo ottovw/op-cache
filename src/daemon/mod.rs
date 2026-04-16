@@ -61,9 +61,7 @@ pub fn daemonize(config: Config) -> Result<(), Error> {
 /// Run the daemon in the foreground (for testing/debugging)
 pub fn run_foreground(config: Config) -> Result<(), Error> {
     tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::from_default_env().add_directive("op_cache=debug".parse().unwrap()),
-        )
+        .with_env_filter(default_env_filter())
         .init();
 
     run_daemon_inner(config)
@@ -79,9 +77,7 @@ fn run_daemon(config: Config) -> Result<(), Error> {
 
     tracing_subscriber::fmt()
         .with_writer(std::sync::Mutex::new(file))
-        .with_env_filter(
-            EnvFilter::from_default_env().add_directive("op_cache=info".parse().unwrap()),
-        )
+        .with_env_filter(default_env_filter())
         .init();
 
     run_daemon_inner(config)
@@ -110,6 +106,10 @@ fn ensure_parent_dir(path: &Path) -> Result<(), Error> {
     }
 
     Ok(())
+}
+
+fn default_env_filter() -> EnvFilter {
+    EnvFilter::from_default_env().add_directive("op_cache=info".parse().unwrap())
 }
 
 /// Get the PID of the running daemon

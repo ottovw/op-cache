@@ -134,6 +134,7 @@ All settings are optional - sensible defaults are used. When both are set, `--op
 
 - Secrets are cached in memory only (never written to disk)
 - Unix uses restrictive local socket permissions; Windows uses a per-user named pipe name by default
+- Daemon logs do not include secret payloads by default. Full payload logging is only available in debug builds with the explicit `unsafe-debug-secrets` cargo feature.
 - TTL ensures secrets expire (default 24 hours)
 - `op-cache clear` immediately purges all cached secrets
 - Daemon stops cleanly on `op-cache stop` or system shutdown

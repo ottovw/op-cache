@@ -116,7 +116,7 @@ where
                     }
                 };
 
-                debug!("received request: {:?}", request);
+                log_request(&request);
 
                 let response = handle_request(&request, &cache).await;
                 let is_shutdown = matches!(request, Request::Shutdown);
@@ -159,4 +159,14 @@ async fn handle_request(request: &Request, cache: &Cache) -> Response {
         Request::GetStats => Response::Stats(cache.stats()),
         Request::Shutdown => Response::ShuttingDown,
     }
+}
+
+#[cfg(all(debug_assertions, feature = "unsafe-debug-secrets"))]
+fn log_request(request: &Request) {
+    debug!("received request: {:?}", request);
+}
+
+#[cfg(not(all(debug_assertions, feature = "unsafe-debug-secrets")))]
+fn log_request(request: &Request) {
+    debug!(request_kind = request.kind(), "received request");
 }
