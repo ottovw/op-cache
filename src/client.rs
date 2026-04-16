@@ -105,8 +105,8 @@ impl Client {
             .await
             .map_err(|_| {
                 Error::OpFailed(format!(
-                    "op read timed out after {}s for {}",
-                    self.config.op_timeout_seconds, reference
+                    "op read timed out after {}s",
+                    self.config.op_timeout_seconds
                 ))
             })?
             .map_err(|e| Error::OpFailed(format!("failed to execute op: {}", e)))?;

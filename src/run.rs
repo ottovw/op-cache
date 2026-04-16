@@ -5,6 +5,7 @@ use anyhow::{bail, Result};
 use futures::stream::{self, StreamExt};
 
 use crate::client::Client;
+use crate::error::Error;
 
 const MAX_CONCURRENT_READS: usize = 8;
 
@@ -30,10 +31,10 @@ pub async fn resolve_refs(
     refs: &[&str],
     account: Option<&str>,
 ) -> Result<HashMap<String, String>> {
-    let results: Vec<_> = stream::iter(refs.iter().copied())
-        .map(|reference| async move {
+    let results: Vec<_> = stream::iter(refs.iter().copied().enumerate())
+        .map(|(index, reference)| async move {
             let result = client.read(reference, account).await;
-            (reference, result)
+            (index, result)
         })
         .buffer_unordered(MAX_CONCURRENT_READS)
         .collect()
@@ -42,13 +43,17 @@ pub async fn resolve_refs(
     let mut resolved = HashMap::new();
     let mut errors = Vec::new();
 
-    for (reference, result) in results {
+    for (index, result) in results {
         match result {
             Ok(value) => {
-                resolved.insert(reference.to_string(), value);
+                resolved.insert(refs[index].to_string(), value);
             }
             Err(e) => {
-                errors.push(format!("{}: {}", reference, e));
+                errors.push(format!(
+                    "secret #{}: {}",
+                    index + 1,
+                    redacted_error_message(&e)
+                ));
             }
         }
     }
@@ -62,6 +67,18 @@ pub async fn resolve_refs(
     }
 
     Ok(resolved)
+}
+
+fn redacted_error_message(error: &Error) -> &'static str {
+    match error {
+        Error::ConnectionFailed(_) => "failed to connect to daemon",
+        Error::SpawnFailed(_) => "failed to spawn daemon",
+        Error::DaemonStartTimeout => "daemon failed to start within timeout",
+        Error::OpFailed(_) => "op command failed",
+        Error::InvalidReference(_) => "invalid secret reference",
+        Error::Protocol(_) => "protocol error",
+        Error::Internal(_) => "internal error",
+    }
 }
 
 /// Build the final environment with resolved values substituted in.
@@ -217,5 +234,11 @@ mod tests {
         let resolved = HashMap::new();
         let result = build_env(&env, &resolved);
         assert_eq!(result[0], ("X".into(), "op://vault/x".into()));
+    }
+
+    #[test]
+    fn redacted_error_message_hides_secret_details() {
+        let error = Error::OpFailed("reference op://vault/item/field timed out".into());
+        assert_eq!(redacted_error_message(&error), "op command failed");
     }
 }
