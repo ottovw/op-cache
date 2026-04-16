@@ -1,7 +1,7 @@
 pub mod cache;
 pub mod server;
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::path::Path;
 
 use tracing::info;
@@ -41,8 +41,7 @@ pub fn daemonize(config: Config) -> Result<(), Error> {
         .map_err(|e| Error::SpawnFailed(format!("failed to get executable path: {}", e)))?;
 
     ensure_parent_dir(&config.log_path())?;
-    let stdout = File::create(config.log_path())
-        .map_err(|e| Error::Internal(format!("failed to create log file: {}", e)))?;
+    let stdout = create_private_file(&config.log_path())?;
     let stderr = stdout
         .try_clone()
         .map_err(|e| Error::Internal(format!("failed to clone log file: {}", e)))?;
@@ -71,9 +70,7 @@ pub fn run_foreground(config: Config) -> Result<(), Error> {
 fn run_daemon(config: Config) -> Result<(), Error> {
     // Setup logging to file
     let log_path = config.log_path();
-    ensure_parent_dir(&log_path)?;
-    let file = File::create(&log_path)
-        .map_err(|e| Error::Internal(format!("failed to create log file: {}", e)))?;
+    let file = create_private_file(&log_path)?;
 
     tracing_subscriber::fmt()
         .with_writer(std::sync::Mutex::new(file))
@@ -106,6 +103,38 @@ fn ensure_parent_dir(path: &Path) -> Result<(), Error> {
     }
 
     Ok(())
+}
+
+#[cfg(unix)]
+pub(crate) fn create_private_file(path: &Path) -> Result<File, Error> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    ensure_parent_dir(path)?;
+
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|e| Error::Internal(format!("failed to create private file: {}", e)))?;
+
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+        .map_err(|e| Error::Internal(format!("failed to tighten file permissions: {}", e)))?;
+
+    Ok(file)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn create_private_file(path: &Path) -> Result<File, Error> {
+    ensure_parent_dir(path)?;
+
+    OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .open(path)
+        .map_err(|e| Error::Internal(format!("failed to create private file: {}", e)))
 }
 
 fn default_env_filter() -> EnvFilter {

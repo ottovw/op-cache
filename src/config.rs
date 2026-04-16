@@ -23,7 +23,7 @@ pub struct Config {
 fn default_socket_path() -> PathBuf {
     #[cfg(unix)]
     {
-        PathBuf::from("/tmp/op-cache.sock")
+        unix_runtime_dir().join("op-cache.sock")
     }
 
     #[cfg(windows)]
@@ -39,6 +39,19 @@ fn default_socket_path() -> PathBuf {
 
         PathBuf::from(format!(r"\\.\pipe\op-cache-{}", suffix))
     }
+}
+
+#[cfg(unix)]
+fn unix_runtime_dir() -> PathBuf {
+    if let Some(proj_dirs) = directories::ProjectDirs::from("", "", "op-cache") {
+        if let Some(runtime_dir) = proj_dirs.runtime_dir() {
+            return runtime_dir.to_path_buf();
+        }
+
+        return proj_dirs.cache_dir().to_path_buf();
+    }
+
+    PathBuf::from("/tmp/op-cache")
 }
 
 fn default_ttl_seconds() -> u64 {
@@ -130,10 +143,14 @@ mod tests {
     #[test]
     fn unix_runtime_paths_follow_socket_path() {
         let config = Config::default();
+        let expected_runtime_dir = unix_runtime_dir();
 
-        assert_eq!(config.socket_path, PathBuf::from("/tmp/op-cache.sock"));
-        assert_eq!(config.pid_path(), PathBuf::from("/tmp/op-cache.pid"));
-        assert_eq!(config.log_path(), PathBuf::from("/tmp/op-cache.log"));
+        assert_eq!(
+            config.socket_path,
+            expected_runtime_dir.join("op-cache.sock")
+        );
+        assert_eq!(config.pid_path(), expected_runtime_dir.join("op-cache.pid"));
+        assert_eq!(config.log_path(), expected_runtime_dir.join("op-cache.log"));
         assert_eq!(config.op_path, PathBuf::from("op"));
     }
 

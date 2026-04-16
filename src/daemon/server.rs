@@ -1,4 +1,3 @@
-use std::fs::File;
 use std::io::Write;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -10,7 +9,7 @@ use crate::error::Error;
 use crate::ipc;
 use crate::protocol::{read_message, write_message, Request, Response};
 
-use super::cache::Cache;
+use super::{cache::Cache, create_private_file};
 
 pub struct Server {
     config: Config,
@@ -29,13 +28,7 @@ impl Server {
             .map_err(|e| Error::Internal(format!("failed to bind endpoint: {}", e)))?;
 
         let pid_path = self.config.pid_path();
-        if let Some(parent) = pid_path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| Error::Internal(format!("failed to create runtime dir: {}", e)))?;
-        }
-
-        let mut pid_file = File::create(&pid_path)
-            .map_err(|e| Error::Internal(format!("failed to create pid file: {}", e)))?;
+        let mut pid_file = create_private_file(&pid_path)?;
         writeln!(pid_file, "{}", std::process::id())
             .map_err(|e| Error::Internal(format!("failed to write pid: {}", e)))?;
 

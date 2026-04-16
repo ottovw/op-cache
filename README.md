@@ -113,7 +113,7 @@ Config file: standard per-user config directory.
 Typical Linux path: `~/.config/op-cache/config.yaml`
 
 ```yaml
-socket_path: /tmp/op-cache.sock  # On Windows use a named pipe path like \\.\pipe\op-cache-...
+socket_path: /run/user/$UID/op-cache/op-cache.sock  # Example on Linux; on Windows use a named pipe path like \\.\pipe\op-cache-...
 ttl_seconds: 86400      # Cache TTL (default: 24 hours)
 max_entries: 1000       # Max cached secrets
 op_path: op             # Path to op CLI
@@ -133,7 +133,7 @@ All settings are optional - sensible defaults are used. When both are set, `--op
 ## Security Notes
 
 - Secrets are cached in memory only (never written to disk)
-- Unix uses restrictive local socket permissions; Windows uses a per-user named pipe name by default
+- Unix defaults use a per-user runtime/cache directory with private socket, pid, and log files; Windows uses an application-specific local named pipe plus per-user runtime files
 - Daemon logs do not include secret payloads by default. Full payload logging is only available in debug builds with the explicit `unsafe-debug-secrets` cargo feature.
 - TTL ensures secrets expire (default 24 hours)
 - `op-cache clear` immediately purges all cached secrets
