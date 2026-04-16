@@ -14,7 +14,7 @@ pub struct Config {
     pub max_entries: u64,
 
     #[serde(default = "default_op_path")]
-    pub op_path: String,
+    pub op_path: PathBuf,
 
     #[serde(default = "default_op_timeout_seconds")]
     pub op_timeout_seconds: u64,
@@ -49,8 +49,8 @@ fn default_max_entries() -> u64 {
     1000
 }
 
-fn default_op_path() -> String {
-    "op".to_string()
+fn default_op_path() -> PathBuf {
+    PathBuf::from("op")
 }
 
 fn default_op_timeout_seconds() -> u64 {
@@ -134,6 +134,7 @@ mod tests {
         assert_eq!(config.socket_path, PathBuf::from("/tmp/op-cache.sock"));
         assert_eq!(config.pid_path(), PathBuf::from("/tmp/op-cache.pid"));
         assert_eq!(config.log_path(), PathBuf::from("/tmp/op-cache.log"));
+        assert_eq!(config.op_path, PathBuf::from("op"));
     }
 
     #[cfg(windows)]

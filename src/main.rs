@@ -16,10 +16,14 @@ use client::Client;
 use config::Config;
 
 fn main() -> Result<()> {
-    let cli = Cli::parse();
-    let config = Config::load()?;
+    let Cli { op_path, command } = Cli::parse();
+    let mut config = Config::load()?;
 
-    match cli.command {
+    if let Some(op_path) = op_path {
+        config.op_path = op_path;
+    }
+
+    match command {
         Command::Read { reference, account } => cmd_read(config, &reference, account.as_deref()),
         Command::Run { account, command } => cmd_run(config, command, account.as_deref()),
         Command::Status => cmd_status(&config),

@@ -27,6 +27,9 @@ cargo build --release
 # Read a secret (auto-starts daemon if needed)
 op-cache read op://vault/item/field
 
+# Override the op CLI path for a single invocation
+op-cache --op-path /usr/local/bin/op read op://vault/item/field
+
 # Check daemon status
 op-cache status
 
@@ -54,6 +57,8 @@ op-cache run -- ./my-app
 op-cache run -- env | grep SECRET
 op-cache run -- docker compose up
 ```
+
+The `--op-path` flag overrides the configured `op_path` for that invocation only.
 
 ### Example
 
@@ -115,7 +120,7 @@ op_path: op             # Path to op CLI
 op_timeout_seconds: 30  # Timeout for op commands
 ```
 
-All settings are optional - sensible defaults are used.
+All settings are optional - sensible defaults are used. When both are set, `--op-path` takes precedence over the config file.
 
 ## Performance
 
