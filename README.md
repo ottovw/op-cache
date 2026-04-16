@@ -2,6 +2,8 @@
 
 A fast caching proxy for 1Password CLI `op read` commands.
 
+This project started as a fork of [SamSaffron/op-cache](https://github.com/SamSaffron/op-cache). Thanks to Sam Saffron for the original project and the foundation for this fork.
+
 ## Why?
 
 `op read` is slow (~200-500ms) because it needs to communicate with the 1Password desktop app. If you're reading the same secret multiple times (e.g., in scripts), this adds up.
@@ -19,6 +21,20 @@ Or build manually:
 ```bash
 cargo build --release
 # Binary at target/release/op-cache
+```
+
+On Windows, build natively from PowerShell or `cmd`:
+
+```powershell
+cargo build --release
+# Binary at target\release\op-cache.exe
+```
+
+From WSL, cross-compile a Windows executable with:
+
+```bash
+cargo build --target x86_64-pc-windows-gnu --release
+# Binary at target/x86_64-pc-windows-gnu/release/op-cache.exe
 ```
 
 ## Usage
@@ -142,3 +158,5 @@ All settings are optional - sensible defaults are used. When both are set, `--op
 ## License
 
 MIT
+
+This fork is based on [SamSaffron/op-cache](https://github.com/SamSaffron/op-cache). Thanks to Sam Saffron for the original upstream project.

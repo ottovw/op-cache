@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+- Native Windows support with named-pipe IPC, Windows-compatible daemon startup, and Windows `run` behavior.
+- Global `--op-path` flag to override the configured 1Password CLI binary per invocation.
+
+### Changed
+- Unix runtime artifacts now default to a per-user runtime/cache directory instead of shared `/tmp` paths.
+- Secret payload logging is disabled by default in standard builds; raw payload logging now requires a debug build with the explicit `unsafe-debug-secrets` cargo feature.
+
+### Fixed
+- Daemon request logs no longer write secret payloads by default.
+- Daemon pid/log/runtime artifacts are created with private per-user defaults.
+- `op-cache run` redacts secret references from resolution errors.
+
 ## 0.2.0
 
 ### Added
