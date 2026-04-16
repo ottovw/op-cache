@@ -114,6 +114,7 @@ impl Config {
         }
     }
 
+    #[cfg(windows)]
     fn runtime_dir(&self) -> PathBuf {
         directories::ProjectDirs::from("", "", "op-cache")
             .map(|dirs| dirs.data_local_dir().to_path_buf())

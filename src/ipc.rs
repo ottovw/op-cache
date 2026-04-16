@@ -104,6 +104,4 @@ mod imp {
     }
 }
 
-pub use imp::{
-    bind, cleanup_endpoint, connect, endpoint_display, ClientStream, Listener, ServerStream,
-};
+pub use imp::{bind, cleanup_endpoint, connect, endpoint_display, ClientStream};

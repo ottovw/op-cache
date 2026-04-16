@@ -2,9 +2,7 @@ pub mod cache;
 pub mod server;
 
 use std::fs::File;
-use std::io::Write;
 use std::path::Path;
-use std::process::Stdio;
 
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -37,6 +35,8 @@ pub fn daemonize(config: Config) -> Result<(), Error> {
 
 #[cfg(windows)]
 pub fn daemonize(config: Config) -> Result<(), Error> {
+    use std::process::Stdio;
+
     let exe_path = std::env::current_exe()
         .map_err(|e| Error::SpawnFailed(format!("failed to get executable path: {}", e)))?;
 
