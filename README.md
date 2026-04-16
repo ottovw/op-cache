@@ -42,7 +42,7 @@ op-cache stop
 
 ### Running Commands with Secrets
 
-`op-cache run` scans your environment for variables with `op://` values, resolves them all concurrently through the cache, then replaces the current process with your command (via `exec`). If any resolution fails, the command is aborted.
+`op-cache run` scans your environment for variables with `op://` values, resolves them all concurrently through the cache, then runs your command with the resolved environment. On Unix it replaces the current process via `exec`; on Windows it launches the command and returns its exit code. If any resolution fails, the command is aborted.
 
 ```bash
 # Run a command with secrets in env vars
@@ -83,8 +83,8 @@ Cache Statistics:
 
 ```
 ┌─────────────┐                      ┌─────────────┐
-│  op-cache   │◄── Unix Socket ────►│   Daemon    │
-│  (client)   │   /tmp/op-cache.sock │  (cache)    │
+│  op-cache   │◄── Local IPC ──────►│   Daemon    │
+│  (client)   │  socket / pipe name │  (cache)    │
 └──────┬──────┘                      └─────────────┘
        │
        │ cache miss
@@ -103,10 +103,12 @@ The client (not the daemon) executes `op read`. This ensures proper access to yo
 
 ## Configuration
 
-Config file: `~/.config/op-cache/config.yaml`
+Config file: standard per-user config directory.
+
+Typical Linux path: `~/.config/op-cache/config.yaml`
 
 ```yaml
-socket_path: /tmp/op-cache.sock
+socket_path: /tmp/op-cache.sock  # On Windows use a named pipe path like \\.\pipe\op-cache-...
 ttl_seconds: 86400      # Cache TTL (default: 24 hours)
 max_entries: 1000       # Max cached secrets
 op_path: op             # Path to op CLI
@@ -126,7 +128,7 @@ All settings are optional - sensible defaults are used.
 ## Security Notes
 
 - Secrets are cached in memory only (never written to disk)
-- Cache is per-user (Unix socket permissions)
+- Unix uses restrictive local socket permissions; Windows uses a per-user named pipe name by default
 - TTL ensures secrets expire (default 24 hours)
 - `op-cache clear` immediately purges all cached secrets
 - Daemon stops cleanly on `op-cache stop` or system shutdown

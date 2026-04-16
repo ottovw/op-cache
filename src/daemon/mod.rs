@@ -3,8 +3,9 @@ pub mod server;
 
 use std::fs::File;
 use std::io::Write;
+use std::path::Path;
+use std::process::Stdio;
 
-use fork::{daemon, Fork};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
@@ -17,7 +18,10 @@ use self::server::Server;
 /// Uses traditional double-fork daemonization which is safe because
 /// the daemon is just a cache server - it doesn't need D-Bus or any
 /// session resources.
+#[cfg(unix)]
 pub fn daemonize(config: Config) -> Result<(), Error> {
+    use fork::{daemon, Fork};
+
     match daemon(false, false) {
         Ok(Fork::Parent(_)) => {
             // Parent exits immediately
@@ -31,6 +35,29 @@ pub fn daemonize(config: Config) -> Result<(), Error> {
     }
 }
 
+#[cfg(windows)]
+pub fn daemonize(config: Config) -> Result<(), Error> {
+    let exe_path = std::env::current_exe()
+        .map_err(|e| Error::SpawnFailed(format!("failed to get executable path: {}", e)))?;
+
+    ensure_parent_dir(&config.log_path())?;
+    let stdout = File::create(config.log_path())
+        .map_err(|e| Error::Internal(format!("failed to create log file: {}", e)))?;
+    let stderr = stdout
+        .try_clone()
+        .map_err(|e| Error::Internal(format!("failed to clone log file: {}", e)))?;
+
+    std::process::Command::new(exe_path)
+        .arg("daemon-foreground")
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(stdout))
+        .stderr(Stdio::from(stderr))
+        .spawn()
+        .map_err(|e| Error::SpawnFailed(format!("failed to spawn daemon: {}", e)))?;
+
+    Ok(())
+}
+
 /// Run the daemon in the foreground (for testing/debugging)
 pub fn run_foreground(config: Config) -> Result<(), Error> {
     tracing_subscriber::fmt()
@@ -42,9 +69,11 @@ pub fn run_foreground(config: Config) -> Result<(), Error> {
     run_daemon_inner(config)
 }
 
+#[cfg(unix)]
 fn run_daemon(config: Config) -> Result<(), Error> {
     // Setup logging to file
     let log_path = config.log_path();
+    ensure_parent_dir(&log_path)?;
     let file = File::create(&log_path)
         .map_err(|e| Error::Internal(format!("failed to create log file: {}", e)))?;
 
@@ -59,13 +88,6 @@ fn run_daemon(config: Config) -> Result<(), Error> {
 }
 
 fn run_daemon_inner(config: Config) -> Result<(), Error> {
-    // Write PID file
-    let pid_path = config.pid_path();
-    let mut pid_file = File::create(&pid_path)
-        .map_err(|e| Error::Internal(format!("failed to create pid file: {}", e)))?;
-    writeln!(pid_file, "{}", std::process::id())
-        .map_err(|e| Error::Internal(format!("failed to write pid: {}", e)))?;
-
     info!("daemon starting with pid {}", std::process::id());
 
     // Create tokio runtime
@@ -81,31 +103,21 @@ fn run_daemon_inner(config: Config) -> Result<(), Error> {
     })
 }
 
-/// Check if daemon is running by checking PID file and process
-pub fn is_running(config: &Config) -> bool {
-    let pid_path = config.pid_path();
-
-    if !pid_path.exists() {
-        return false;
+fn ensure_parent_dir(path: &Path) -> Result<(), Error> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| Error::Internal(format!("failed to create runtime dir: {}", e)))?;
     }
 
-    if let Ok(contents) = std::fs::read_to_string(&pid_path) {
-        if let Ok(pid) = contents.trim().parse::<i32>() {
-            unsafe {
-                return libc::kill(pid, 0) == 0;
-            }
-        }
-    }
-
-    false
+    Ok(())
 }
 
 /// Get the PID of the running daemon
-pub fn get_pid(config: &Config) -> Option<i32> {
+pub fn get_pid(config: &Config) -> Option<u32> {
     let pid_path = config.pid_path();
 
     if let Ok(contents) = std::fs::read_to_string(&pid_path) {
-        contents.trim().parse::<i32>().ok()
+        contents.trim().parse::<u32>().ok()
     } else {
         None
     }

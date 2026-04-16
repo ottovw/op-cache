@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use tokio::net::UnixStream;
 use tokio::process::Command;
 
 use crate::config::Config;
 use crate::error::Error;
+use crate::ipc;
 use crate::protocol::{read_message, write_message, CacheStats, Request, Response};
 use crate::spawn::ensure_daemon_running;
 
@@ -17,8 +17,8 @@ impl Client {
         Self { config }
     }
 
-    async fn connect(&self) -> Result<UnixStream, Error> {
-        UnixStream::connect(&self.config.socket_path)
+    async fn connect(&self) -> Result<ipc::ClientStream, Error> {
+        ipc::connect(&self.config.socket_path)
             .await
             .map_err(Error::ConnectionFailed)
     }
@@ -59,7 +59,7 @@ impl Client {
         }
 
         // Ensure daemon is running
-        ensure_daemon_running(&self.config)?;
+        ensure_daemon_running(&self.config).await?;
 
         let effective = Self::effective_account(account);
         let key = Self::cache_key(reference, effective.as_deref());
@@ -71,7 +71,9 @@ impl Client {
             Response::Hit { value } => Ok(value),
             Response::Miss => {
                 // Cache miss - execute op read ourselves
-                let value = self.execute_op_read(reference, effective.as_deref()).await?;
+                let value = self
+                    .execute_op_read(reference, effective.as_deref())
+                    .await?;
 
                 // Store in cache
                 let _ = self
@@ -100,14 +102,14 @@ impl Client {
             cmd.arg("--account").arg(acct);
         }
         let output = tokio::time::timeout(timeout, cmd.output())
-        .await
-        .map_err(|_| {
-            Error::OpFailed(format!(
-                "op read timed out after {}s for {}",
-                self.config.op_timeout_seconds, reference
-            ))
-        })?
-        .map_err(|e| Error::OpFailed(format!("failed to execute op: {}", e)))?;
+            .await
+            .map_err(|_| {
+                Error::OpFailed(format!(
+                    "op read timed out after {}s for {}",
+                    self.config.op_timeout_seconds, reference
+                ))
+            })?
+            .map_err(|e| Error::OpFailed(format!("failed to execute op: {}", e)))?;
 
         if output.status.success() {
             let value = String::from_utf8_lossy(&output.stdout)
@@ -122,7 +124,7 @@ impl Client {
 
     /// Get cache statistics
     pub async fn stats(&self) -> Result<CacheStats, Error> {
-        ensure_daemon_running(&self.config)?;
+        ensure_daemon_running(&self.config).await?;
 
         let response = self.send_request(Request::GetStats).await?;
         match response {
@@ -133,7 +135,7 @@ impl Client {
 
     /// Clear the cache
     pub async fn clear(&self) -> Result<(), Error> {
-        ensure_daemon_running(&self.config)?;
+        ensure_daemon_running(&self.config).await?;
 
         let response = self.send_request(Request::ClearCache).await?;
         match response {

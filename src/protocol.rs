@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Request {
@@ -33,7 +33,7 @@ pub struct CacheStats {
 /// Wire format: [4-byte length (big-endian)][MessagePack payload]
 pub async fn write_message<W, T>(writer: &mut W, msg: &T) -> std::io::Result<()>
 where
-    W: AsyncWriteExt + Unpin,
+    W: AsyncWrite + Unpin,
     T: Serialize,
 {
     let payload = rmp_serde::to_vec(msg)
@@ -48,7 +48,7 @@ where
 
 pub async fn read_message<R, T>(reader: &mut R) -> std::io::Result<T>
 where
-    R: AsyncReadExt + Unpin,
+    R: AsyncRead + Unpin,
     T: for<'de> Deserialize<'de>,
 {
     let mut len_buf = [0u8; 4];

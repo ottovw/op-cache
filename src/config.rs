@@ -21,7 +21,24 @@ pub struct Config {
 }
 
 fn default_socket_path() -> PathBuf {
-    PathBuf::from("/tmp/op-cache.sock")
+    #[cfg(unix)]
+    {
+        PathBuf::from("/tmp/op-cache.sock")
+    }
+
+    #[cfg(windows)]
+    {
+        let suffix = directories::ProjectDirs::from("", "", "op-cache")
+            .map(|dirs| {
+                let hash = blake3::hash(dirs.data_local_dir().to_string_lossy().as_bytes())
+                    .to_hex()
+                    .to_string();
+                hash[..16].to_string()
+            })
+            .unwrap_or_else(|| "default".to_string());
+
+        PathBuf::from(format!(r"\\.\pipe\op-cache-{}", suffix))
+    }
 }
 
 fn default_ttl_seconds() -> u64 {
@@ -74,10 +91,67 @@ impl Config {
     }
 
     pub fn pid_path(&self) -> PathBuf {
-        self.socket_path.with_extension("pid")
+        #[cfg(unix)]
+        {
+            self.socket_path.with_extension("pid")
+        }
+
+        #[cfg(windows)]
+        {
+            self.runtime_dir().join("daemon.pid")
+        }
     }
 
     pub fn log_path(&self) -> PathBuf {
-        self.socket_path.with_extension("log")
+        #[cfg(unix)]
+        {
+            self.socket_path.with_extension("log")
+        }
+
+        #[cfg(windows)]
+        {
+            self.runtime_dir().join("daemon.log")
+        }
+    }
+
+    fn runtime_dir(&self) -> PathBuf {
+        directories::ProjectDirs::from("", "", "op-cache")
+            .map(|dirs| dirs.data_local_dir().to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_runtime_paths_follow_socket_path() {
+        let config = Config::default();
+
+        assert_eq!(config.socket_path, PathBuf::from("/tmp/op-cache.sock"));
+        assert_eq!(config.pid_path(), PathBuf::from("/tmp/op-cache.pid"));
+        assert_eq!(config.log_path(), PathBuf::from("/tmp/op-cache.log"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_default_socket_path_uses_named_pipe_namespace() {
+        let config = Config::default();
+        let socket_path = config.socket_path.to_string_lossy();
+
+        assert!(socket_path.starts_with(r"\\.\pipe\op-cache-"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_runtime_artifacts_live_in_filesystem() {
+        let config = Config::default();
+
+        assert!(config.pid_path().ends_with("daemon.pid"));
+        assert!(config.log_path().ends_with("daemon.log"));
+        assert_ne!(config.pid_path(), config.socket_path);
+        assert_ne!(config.log_path(), config.socket_path);
     }
 }

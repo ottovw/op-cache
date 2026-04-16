@@ -1,11 +1,13 @@
-use std::os::unix::fs::PermissionsExt;
+use std::fs::File;
+use std::io::Write;
 use std::sync::Arc;
-use tokio::net::{UnixListener, UnixStream};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 use tracing::{debug, error, info};
 
 use crate::config::Config;
 use crate::error::Error;
+use crate::ipc;
 use crate::protocol::{read_message, write_message, Request, Response};
 
 use super::cache::Cache;
@@ -23,27 +25,24 @@ impl Server {
     }
 
     pub async fn run(&self) -> Result<(), Error> {
-        // Remove existing socket if present
-        let _ = std::fs::remove_file(&self.config.socket_path);
+        let mut listener = ipc::bind(&self.config.socket_path)
+            .map_err(|e| Error::Internal(format!("failed to bind endpoint: {}", e)))?;
 
-        // Set restrictive umask before binding to avoid permission race window
-        let old_umask = unsafe { libc::umask(0o177) };
-        let bind_result = UnixListener::bind(&self.config.socket_path);
-        unsafe { libc::umask(old_umask) }; // Restore umask
-
-        let listener = bind_result
-            .map_err(|e| Error::Internal(format!("failed to bind socket: {}", e)))?;
-
-        // Verify permissions (belt and suspenders)
-        if let Err(e) = std::fs::set_permissions(
-            &self.config.socket_path,
-            std::fs::Permissions::from_mode(0o600),
-        ) {
-            let _ = std::fs::remove_file(&self.config.socket_path);
-            return Err(Error::Internal(format!("failed to set socket permissions: {}", e)));
+        let pid_path = self.config.pid_path();
+        if let Some(parent) = pid_path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| Error::Internal(format!("failed to create runtime dir: {}", e)))?;
         }
 
-        info!("daemon listening on {:?}", self.config.socket_path);
+        let mut pid_file = File::create(&pid_path)
+            .map_err(|e| Error::Internal(format!("failed to create pid file: {}", e)))?;
+        writeln!(pid_file, "{}", std::process::id())
+            .map_err(|e| Error::Internal(format!("failed to write pid: {}", e)))?;
+
+        info!(
+            "daemon listening on {}",
+            ipc::endpoint_display(&self.config.socket_path)
+        );
 
         // Setup shutdown signal
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
@@ -53,7 +52,7 @@ impl Server {
             tokio::select! {
                 result = listener.accept() => {
                     match result {
-                        Ok((stream, _addr)) => {
+                        Ok(stream) => {
                             let cache = Arc::clone(&self.cache);
                             let mut conn_shutdown_rx = shutdown_rx.clone();
                             let conn_shutdown_tx = Arc::clone(&shutdown_tx);
@@ -88,20 +87,22 @@ impl Server {
             }
         }
 
-        // Cleanup socket
-        let _ = std::fs::remove_file(&self.config.socket_path);
+        let _ = ipc::cleanup_endpoint(&self.config.socket_path);
         let _ = std::fs::remove_file(self.config.pid_path());
 
         Ok(())
     }
 }
 
-async fn handle_connection(
-    mut stream: UnixStream,
+async fn handle_connection<S>(
+    mut stream: S,
     cache: Arc<Cache>,
     shutdown_rx: &mut watch::Receiver<bool>,
     shutdown_tx: Arc<watch::Sender<bool>>,
-) -> Result<(), Error> {
+) -> Result<(), Error>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     loop {
         tokio::select! {
             result = read_message::<_, Request>(&mut stream) => {

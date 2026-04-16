@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 use anyhow::{bail, Result};
@@ -90,9 +89,27 @@ pub fn exec_command(program: &str, args: &[String], env: &[(String, String)]) ->
     for (k, v) in env {
         cmd.env(k, v);
     }
-    // exec replaces the process; if it returns, something went wrong
-    let err = cmd.exec();
-    bail!("exec failed: {}", err)
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+
+        // exec replaces the process; if it returns, something went wrong
+        let err = cmd.exec();
+        bail!("exec failed: {}", err)
+    }
+
+    #[cfg(windows)]
+    {
+        use std::process::Stdio;
+
+        cmd.stdin(Stdio::inherit());
+        cmd.stdout(Stdio::inherit());
+        cmd.stderr(Stdio::inherit());
+
+        let status = cmd.status()?;
+        std::process::exit(status.code().unwrap_or(1));
+    }
 }
 
 #[cfg(test)]

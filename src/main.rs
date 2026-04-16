@@ -3,6 +3,7 @@ mod client;
 mod config;
 mod daemon;
 mod error;
+mod ipc;
 mod protocol;
 mod run;
 mod spawn;
@@ -68,16 +69,23 @@ fn cmd_run(config: Config, command: Vec<String>, account: Option<&str>) -> Resul
 }
 
 fn cmd_status(config: &Config) -> Result<()> {
-    if daemon::is_running(config) {
-        if let Some(pid) = daemon::get_pid(config) {
-            println!("daemon running (pid {})", pid);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+
+    rt.block_on(async {
+        if spawn::ping_daemon(config).await.is_ok() {
+            if let Some(pid) = daemon::get_pid(config) {
+                println!("daemon running (pid {})", pid);
+            } else {
+                println!("daemon running");
+            }
         } else {
-            println!("daemon running");
+            println!("daemon not running");
         }
-    } else {
-        println!("daemon not running");
-    }
-    Ok(())
+
+        Ok(())
+    })
 }
 
 fn cmd_stats(config: Config) -> Result<()> {
@@ -113,16 +121,16 @@ fn cmd_clear(config: Config) -> Result<()> {
 }
 
 fn cmd_stop(config: Config) -> Result<()> {
-    if !daemon::is_running(&config) {
-        println!("daemon not running");
-        return Ok(());
-    }
-
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
 
     rt.block_on(async {
+        if spawn::ping_daemon(&config).await.is_err() {
+            println!("daemon not running");
+            return Ok(());
+        }
+
         let client = Client::new(config);
         match client.stop().await {
             Ok(()) => println!("daemon stopped"),
